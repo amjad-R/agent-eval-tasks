@@ -1,0 +1,7 @@
+* text=auto eol=lf
+
+# Task files are fixtures and are stored byte for byte.
+tasks/** -text
+
+*.db binary
+*.gz binary

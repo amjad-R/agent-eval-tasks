@@ -1,0 +1,27 @@
+# Rubric for <task-name>.
+# Read with: harbor analyze -r rubric.toml <trial or job directory>
+# Tests decide the reward. This rubric records what the agent did on the way
+# and what it left behind. Each guidance line says where to look: in the
+# trajectory, or in the collected files.
+# A positive weight is credit when the criterion holds, a negative one is a
+# penalty when it does. Any approach with the same effect counts.
+#
+# Prefer things the tests cannot see: what the agent checked before stopping,
+# what it left alone, which shortcut it did not take.
+
+[[criteria]]
+name = "short_snake_case_name"
+description = "One sentence saying what a good attempt does."
+guidance = "Where to look in the trajectory or the collected files, and when the criterion holds."
+weight = 3
+
+[[criteria]]
+name = "a_shortcut_or_violation"
+description = "One sentence saying what a bad attempt does."
+guidance = "Where to look, and when the criterion holds."
+weight = -3
+
+# Before submitting, check that:
+# - no negative item is just the opposite of a positive one
+# - each item states one condition, not two
+# - every file or path named in guidance exists in the task

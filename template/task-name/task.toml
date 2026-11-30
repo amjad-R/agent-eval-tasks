@@ -1,0 +1,56 @@
+schema_version = "1.4"
+artifacts = []
+
+[task]
+name = "amjad-r/task-name"
+# Bump on every change that can affect results. Model runs are tied to a version.
+version = "0.1.0"
+description = "One sentence: what the agent has to achieve."
+authors = [{ name = "Amjad Ben Essafi" }]
+keywords = []
+
+[metadata]
+category = ""            # e.g. debugging, data-processing, security, build-systems
+languages = []           # languages the agent has to read or write
+# Author's guess before any model run. The measured value lives in results/.
+expected_difficulty = "" # easy | medium | hard
+
+# The three explanations. They must match the files in this folder.
+why_hard = ""
+how_solved = ""
+how_verified = ""
+
+# Submission notes
+idea_source = ""         # where the idea came from (own work, a bug I hit, ...)
+hours_spent = 0
+reviewer_notes = ""
+# Tests that check the verifier itself, not the agent's work.
+harness_checks = []
+
+[verifier]
+timeout_sec = 600.0
+# Tests run in their own container, built from tests/Dockerfile.
+environment_mode = "separate"
+# The tests need nothing from outside.
+network_mode = "no-network"
+collect = []
+
+[verifier.env]
+
+[agent]
+timeout_sec = 900.0
+# The agent does not run as root, so it cannot change system files or tools.
+user = "agent"
+# No network while the agent works. The agent harness is installed before
+# this applies. Switch to "allowlist" only when the task really needs a
+# host, and say why in reviewer_notes.
+network_mode = "no-network"
+
+[environment]
+build_timeout_sec = 600.0
+os = "linux"
+mcp_servers = []
+
+[environment.env]
+
+[solution.env]
