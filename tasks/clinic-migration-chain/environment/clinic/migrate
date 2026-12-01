@@ -1,0 +1,333 @@
+#!/usr/bin/env python3
+"""Schema migration runner for the clinic database.
+
+Usage:
+    migrate up     --db PATH [--dir DIR] [--target VERSION]
+    migrate status --db PATH [--dir DIR]
+    migrate schema --db PATH
+
+Migration files live in DIR (default: the "migrations" folder next to this
+script) and are named V<version>__<name>.sql or V<version>__<name>.py, where
+<version> is one or more dot separated integers (V7, V7.1, V12.0.3) and
+<name> uses lowercase letters, digits and underscores. Versions are compared
+as tuples of integers, so V7.1 sorts after V7 and before V8.
+
+Every applied migration is recorded in the schema_migrations table together
+with the sha256 of the file it came from. Before applying anything, "up"
+checks that each recorded migration still has a file with the same version,
+the same name and the same sha256. Any difference stops the run. Two files
+may not share a version.
+
+A pending migration whose version is lower than the highest applied one is
+still applied (it is reported as out of order). Pending migrations always run
+in version order.
+
+Each migration runs inside its own transaction, with foreign key enforcement
+on. A migration that needs enforcement off says so explicitly:
+
+    .sql files: a line "-- migrate: foreign_keys=off" before the first statement
+    .py files:  a module level FOREIGN_KEYS = False
+
+The runner then switches enforcement off before the transaction starts, runs
+PRAGMA foreign_key_check before committing, refuses to commit if that check
+reports any row, and switches enforcement back on afterwards.
+
+A .py migration defines up(conn), where conn is the open sqlite3.Connection.
+It must not commit or roll back.
+
+"schema" prints the database structure in a stable text form: tables with
+their columns, foreign keys and CHECK constraints, then indexes, views and
+triggers. The schema_migrations table is left out. Two databases with the
+same structure print the same text.
+"""
+
+import argparse
+import hashlib
+import importlib.util
+import re
+import sqlite3
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+FILE_RE = re.compile(r"^V(\d+(?:\.\d+)*)__([a-z0-9_]+)\.(sql|py)$")
+DIRECTIVE_RE = re.compile(r"^\s*--\s*migrate:\s*foreign_keys\s*=\s*off\s*$", re.I)
+
+
+class MigrationError(Exception):
+    pass
+
+
+def vkey(version):
+    return tuple(int(p) for p in version.split("."))
+
+
+def scan(directory):
+    if not Path(directory).is_dir():
+        raise MigrationError(f"no migrations directory at {directory}")
+    found = {}
+    for path in sorted(Path(directory).iterdir()):
+        if not path.is_file():
+            continue
+        m = FILE_RE.match(path.name)
+        if not m:
+            continue
+        version, name, kind = m.groups()
+        if version in found or any(vkey(v) == vkey(version) for v in found):
+            raise MigrationError(f"duplicate version V{version}: {path.name}")
+        data = path.read_bytes()
+        found[version] = {
+            "version": version,
+            "name": name,
+            "kind": kind,
+            "path": path,
+            "checksum": hashlib.sha256(data).hexdigest(),
+        }
+    return found
+
+
+def connect(db):
+    conn = sqlite3.connect(db, isolation_level=None)
+    conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS schema_migrations ("
+        "version TEXT PRIMARY KEY, name TEXT NOT NULL, "
+        "checksum TEXT NOT NULL, applied_at TEXT NOT NULL)"
+    )
+    return conn
+
+
+def applied(conn):
+    rows = conn.execute("SELECT version, name, checksum FROM schema_migrations")
+    return {v: {"name": n, "checksum": c} for v, n, c in rows}
+
+
+def validate(files, done):
+    for version, rec in sorted(done.items(), key=lambda kv: vkey(kv[0])):
+        f = files.get(version)
+        if f is None:
+            raise MigrationError(f"applied migration V{version}__{rec['name']} has no file")
+        if f["name"] != rec["name"]:
+            raise MigrationError(
+                f"applied migration V{version} was {rec['name']}, file is now {f['name']}"
+            )
+        if f["checksum"] != rec["checksum"]:
+            raise MigrationError(f"checksum mismatch for V{version}__{rec['name']}")
+
+
+def sql_statements(text):
+    buf = ""
+    for line in text.splitlines(keepends=True):
+        buf += line
+        if sqlite3.complete_statement(buf):
+            stmt = buf.strip()
+            buf = ""
+            if stmt and stmt != ";":
+                yield stmt
+    if buf.strip():
+        stripped = "\n".join(
+            l for l in buf.splitlines() if l.strip() and not l.strip().startswith("--")
+        )
+        if stripped.strip():
+            raise MigrationError("unterminated SQL statement at end of file")
+
+
+def wants_fk_off(f):
+    if f["kind"] == "sql":
+        for line in f["path"].read_text(encoding="utf-8").splitlines():
+            if DIRECTIVE_RE.match(line):
+                return True
+            s = line.strip()
+            if s and not s.startswith("--"):
+                return False
+        return False
+    return getattr(load_py(f), "FOREIGN_KEYS", True) is False
+
+
+_py_cache = {}
+
+
+def load_py(f):
+    key = str(f["path"])
+    if key not in _py_cache:
+        spec = importlib.util.spec_from_file_location(f"migration_{f['name']}", f["path"])
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        _py_cache[key] = mod
+    return _py_cache[key]
+
+
+def apply_one(conn, f):
+    fk_off = wants_fk_off(f)
+    if fk_off:
+        conn.execute("PRAGMA foreign_keys = OFF")
+    conn.execute("BEGIN")
+    try:
+        if f["kind"] == "sql":
+            for stmt in sql_statements(f["path"].read_text(encoding="utf-8")):
+                conn.execute(stmt)
+        else:
+            load_py(f).up(conn)
+        if fk_off:
+            bad = conn.execute("PRAGMA foreign_key_check").fetchall()
+            if bad:
+                raise MigrationError(f"foreign key check failed: {bad[:5]}")
+        conn.execute(
+            "INSERT INTO schema_migrations (version, name, checksum, applied_at) "
+            "VALUES (?, ?, ?, ?)",
+            (
+                f["version"],
+                f["name"],
+                f["checksum"],
+                datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            ),
+        )
+        conn.execute("COMMIT")
+    except Exception:
+        if conn.in_transaction:
+            conn.execute("ROLLBACK")
+        raise
+    finally:
+        if fk_off:
+            conn.execute("PRAGMA foreign_keys = ON")
+
+
+def cmd_up(args):
+    files = scan(args.dir)
+    conn = connect(args.db)
+    done = applied(conn)
+    validate(files, done)
+    top = max((vkey(v) for v in done), default=())
+    limit = vkey(args.target) if args.target else None
+    pending = sorted((f for v, f in files.items() if v not in done), key=lambda f: vkey(f["version"]))
+    count = 0
+    for f in pending:
+        if limit is not None and vkey(f["version"]) > limit:
+            break
+        note = " (out of order)" if vkey(f["version"]) < top else ""
+        print(f"applying V{f['version']}__{f['name']}{note}")
+        try:
+            apply_one(conn, f)
+        except MigrationError:
+            raise
+        except Exception as exc:
+            raise MigrationError(f"V{f['version']}__{f['name']} failed: {exc}") from exc
+        count += 1
+    print(f"{count} migration(s) applied")
+    return 0
+
+
+def cmd_status(args):
+    files = scan(args.dir)
+    conn = connect(args.db)
+    done = applied(conn)
+    for v in sorted(set(files) | set(done), key=vkey):
+        f = files.get(v)
+        state = "applied" if v in done else "pending"
+        name = f["name"] if f else done[v]["name"]
+        print(f"V{v:<10} {state:<8} {name}")
+    return 0
+
+
+def norm(sql):
+    return re.sub(r"\s+", " ", sql or "").strip()
+
+
+def checks(sql):
+    out = []
+    text = sql or ""
+    for m in re.finditer(r"\bCHECK\s*\(", text, re.I):
+        depth = 0
+        i = m.end() - 1
+        start = i
+        while i < len(text):
+            if text[i] == "(":
+                depth += 1
+            elif text[i] == ")":
+                depth -= 1
+                if depth == 0:
+                    out.append(norm(text[start + 1 : i]))
+                    break
+            i += 1
+    return out
+
+
+def schema_text(db):
+    conn = sqlite3.connect(db)
+    lines = []
+    tables = [
+        r[0]
+        for r in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' "
+            "AND name NOT LIKE 'sqlite_%' AND name != 'schema_migrations' ORDER BY name"
+        )
+    ]
+    for t in tables:
+        lines.append(f"table {t}")
+        for cid, name, ctype, notnull, dflt, pk, hidden in conn.execute(
+            f'PRAGMA table_xinfo("{t}")'
+        ):
+            lines.append(
+                f"  column {cid} {name} {ctype.upper()} notnull={notnull} default={dflt} pk={pk}"
+            )
+        for row in sorted(conn.execute(f'PRAGMA foreign_key_list("{t}")'), key=lambda r: (r[0], r[1])):
+            _id, _seq, ref, frm, to, on_upd, on_del, _match = row
+            lines.append(f"  fk {frm} -> {ref}({to}) on_update={on_upd} on_delete={on_del}")
+        sql = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?", (t,)
+        ).fetchone()[0]
+        for c in checks(sql):
+            lines.append(f"  check {c}")
+    for t in tables:
+        for _seq, iname, unique, origin, partial in sorted(
+            conn.execute(f'PRAGMA index_list("{t}")'), key=lambda r: r[1]
+        ):
+            cols = [
+                r[2] if r[2] is not None else "<expr>"
+                for r in conn.execute(f'PRAGMA index_xinfo("{iname}")')
+                if r[5]
+            ]
+            where = ""
+            if partial:
+                isql = conn.execute(
+                    "SELECT sql FROM sqlite_master WHERE type = 'index' AND name = ?", (iname,)
+                ).fetchone()[0]
+                where = " where " + norm(re.split(r"\bWHERE\b", isql, flags=re.I)[-1])
+            lines.append(
+                f"index {iname} on {t}({', '.join(cols)}) unique={unique} origin={origin}{where}"
+            )
+    for kind in ("view", "trigger"):
+        for name, sql in conn.execute(
+            "SELECT name, sql FROM sqlite_master WHERE type = ? ORDER BY name", (kind,)
+        ):
+            lines.append(f"{kind} {name}: {norm(sql)}")
+    conn.close()
+    return "\n".join(lines) + "\n"
+
+
+def cmd_schema(args):
+    sys.stdout.write(schema_text(args.db))
+    return 0
+
+
+def main(argv=None):
+    here = Path(__file__).resolve().parent
+    p = argparse.ArgumentParser(prog="migrate", description="clinic schema migrations")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    for name in ("up", "status", "schema"):
+        sp = sub.add_parser(name)
+        sp.add_argument("--db", required=True)
+        if name != "schema":
+            sp.add_argument("--dir", default=str(here / "migrations"))
+        if name == "up":
+            sp.add_argument("--target")
+    args = p.parse_args(argv)
+    try:
+        return {"up": cmd_up, "status": cmd_status, "schema": cmd_schema}[args.cmd](args)
+    except MigrationError as exc:
+        print(f"migrate: {exc}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

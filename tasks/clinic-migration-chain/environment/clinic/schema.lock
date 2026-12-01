@@ -1,0 +1,47 @@
+table appointments
+  column 0 id INTEGER notnull=0 default=None pk=1
+  column 1 pet_id INTEGER notnull=1 default=None pk=0
+  column 2 starts_at TEXT notnull=1 default=None pk=0
+  column 3 reason TEXT notnull=0 default=None pk=0
+  column 4 updated_at TEXT notnull=0 default=None pk=0
+  fk pet_id -> pets(id) on_update=NO ACTION on_delete=CASCADE
+table invoices
+  column 0 id INTEGER notnull=0 default=None pk=1
+  column 1 owner_id INTEGER notnull=1 default=None pk=0
+  column 2 issued_on TEXT notnull=1 default=None pk=0
+  column 3 amount_cents INTEGER notnull=0 default=None pk=0
+  fk owner_id -> owners(id) on_update=NO ACTION on_delete=NO ACTION
+table owners
+  column 0 id INTEGER notnull=0 default=None pk=1
+  column 1 name TEXT notnull=1 default=None pk=0
+  column 2 fax TEXT notnull=0 default=None pk=0
+  column 3 created_at TEXT notnull=0 default=None pk=0
+  column 4 email TEXT notnull=0 default=None pk=0
+table pets
+  column 0 id INTEGER notnull=0 default=None pk=1
+  column 1 owner_id INTEGER notnull=1 default=None pk=0
+  column 2 name TEXT notnull=1 default=None pk=0
+  column 3 species TEXT notnull=1 default=None pk=0
+  column 4 chip_no TEXT notnull=0 default=None pk=0
+  column 5 weight_kg REAL notnull=0 default=None pk=0
+  fk owner_id -> owners(id) on_update=NO ACTION on_delete=CASCADE
+  check weight_kg IS NULL OR weight_kg > 0
+table reminders
+  column 0 id INTEGER notnull=0 default=None pk=1
+  column 1 appointment_id INTEGER notnull=1 default=None pk=0
+  column 2 send_at TEXT notnull=1 default=None pk=0
+  column 3 sent INTEGER notnull=1 default=0 pk=0
+  fk appointment_id -> appointments(id) on_update=NO ACTION on_delete=CASCADE
+table vaccinations
+  column 0 id INTEGER notnull=0 default=None pk=1
+  column 1 pet_id INTEGER notnull=1 default=None pk=0
+  column 2 vaccine TEXT notnull=1 default=None pk=0
+  column 3 given_on TEXT notnull=1 default=None pk=0
+  fk pet_id -> pets(id) on_update=NO ACTION on_delete=CASCADE
+index idx_appointments_start on appointments(starts_at) unique=0 origin=c
+index idx_invoices_owner on invoices(owner_id) unique=0 origin=c
+index idx_pets_chip on pets(chip_no) unique=1 origin=c
+index idx_reminders_due on reminders(sent, send_at) unique=0 origin=c
+view v_lost_found: CREATE VIEW v_lost_found AS SELECT p.id AS pet_id, p.name AS pet, p.chip_no, o.name AS owner FROM pets p JOIN owners o ON o.id = p.owner_id WHERE p.chip_no IS NOT NULL
+view v_owner_balance: CREATE VIEW v_owner_balance AS SELECT o.id AS owner_id, o.name, coalesce(sum(i.amount_cents), 0) AS total_cents FROM owners o LEFT JOIN invoices i ON i.owner_id = o.id GROUP BY o.id
+trigger trg_appointments_touch: CREATE TRIGGER trg_appointments_touch AFTER UPDATE OF starts_at ON appointments BEGIN UPDATE appointments SET updated_at = datetime('now') WHERE id = NEW.id; END

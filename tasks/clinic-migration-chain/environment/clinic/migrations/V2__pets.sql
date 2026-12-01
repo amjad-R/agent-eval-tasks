@@ -1,0 +1,6 @@
+CREATE TABLE pets (
+    id INTEGER PRIMARY KEY,
+    owner_id INTEGER NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    species TEXT NOT NULL
+);

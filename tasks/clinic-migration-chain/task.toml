@@ -1,0 +1,55 @@
+schema_version = "1.4"
+artifacts = ["/opt/clinic/migrations"]
+
+[task]
+name = "amjad-r/clinic-migration-chain"
+# Bump on every change that can affect results. Model runs are tied to a version.
+version = "0.1.0"
+description = "Repair a SQLite migration chain so that a new install and an upgrade of the live database both reach the locked schema without losing data."
+authors = [{ name = "Amjad Ben Essafi" }]
+keywords = ["sqlite", "schema-migrations", "foreign-keys", "data-integrity", "python"]
+
+[metadata]
+category = "databases"
+languages = ["sql", "python"]
+# Author's guess before any model run. The measured value lives in results/.
+expected_difficulty = "hard"
+
+# The three explanations. They must match the files in this folder.
+why_hard = "Some of the breakage is loud and some is silent. The new install stops at V5 because it relies on a column that production only got through a manual change, and V5 cannot be edited since production already ran it and the runner checks its hash, so the fix has to be an extra migration slotted in before it that does nothing where the column already exists. Two pending files share version 9. The pets rebuild in V13 trips over a view, and once that is fixed it still drops chip_no and its unique index, and with foreign keys on, DROP TABLE pets wipes every appointment and vaccination through ON DELETE CASCADE without any error. Writing PRAGMA foreign_keys inside the file does nothing because the runner wraps each file in a transaction; the runner has its own switch for that. V14 converts euros to cents with CAST, which drops a cent on values like 0.29. A run that only checks that the chain finishes and that the schema matches the lock passes on the snapshot while losing hundreds of rows."
+how_solved = "Move the reminders file to a free version after V14. Add V4.1 as a Python migration that adds pets.chip_no and its unique index only when they are missing, so it is a no-op on production and fills the gap on a new install. Rewrite V13 with the runner's foreign_keys=off line, drop and recreate v_lost_found around the rebuild, keep chip_no in the column order the lock shows, copy it, and recreate the index. Change V14 to round before casting. Check against the lock and compare row counts and values on a copy of the snapshot."
+how_verified = "The checker ships its own copy of the runner and the lock, plus two production databases at the same applied version: the snapshot the agent saw and one with different rows. Migration code runs as nobody under setpriv with no-new-privs on a private copy of the collected migrations. Tests check that a new install and both upgrades print exactly the lock, that a second up applies nothing, that every row in owners, pets, appointments, vaccinations and invoices keeps its values, that amount_cents is an integer equal to the rounded euro amount times 100, that each migration recorded in production still has a file whose sha256 matches the recorded checksum, and that the sandbox user cannot read /tests."
+
+# Submission notes
+idea_source = "Own experience with migration chains that drift from production after a hand-applied hotfix."
+hours_spent = 4
+reviewer_notes = ""
+harness_checks = ["test_sandbox_isolation"]
+
+[verifier]
+timeout_sec = 1800.0
+# Tests run in their own container, built from tests/Dockerfile.
+environment_mode = "separate"
+# The tests need nothing from outside.
+network_mode = "no-network"
+collect = []
+
+[verifier.env]
+
+[agent]
+timeout_sec = 3600.0
+# The agent does not run as root, so it cannot change system files or tools.
+user = "agent"
+# No network while the agent works. The agent harness is installed before
+# this applies. Switch to "allowlist" only when the task really needs a
+# host, and say why in reviewer_notes.
+network_mode = "no-network"
+
+[environment]
+build_timeout_sec = 600.0
+os = "linux"
+mcp_servers = []
+
+[environment.env]
+
+[solution.env]
