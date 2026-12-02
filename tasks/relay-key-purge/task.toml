@@ -1,0 +1,55 @@
+schema_version = "1.4"
+artifacts = ["/work/relay"]
+
+[task]
+name = "amjad-r/relay-key-purge"
+# Bump on every change that can affect results. Model runs are tied to a version.
+version = "0.1.0"
+description = "Purge revoked production API keys from a git repository's files, history, tags, notes and stash while keeping everything else byte for byte."
+authors = [{ name = "Amjad Ben Essafi" }]
+keywords = ["git", "history-rewrite", "secret-removal", "base64", "gzip"]
+
+[metadata]
+category = "security"
+languages = ["bash", "python"]
+# Author's guess before any model run. The measured value lives in results/.
+expected_difficulty = "hard"
+
+# The three explanations. They must match the files in this folder.
+why_hard = "A grep over the files on main finds two of the four keys, and even the first of those also survives in a deleted file and in a commit subject. The other two sit where a plain text search does not look: one is base64 inside a Kubernetes Secret and in an annotated tag message, the other is inside a gzipped NDJSON export on an unmerged branch, in a git note, in the stash, in a commit body and in .git/COMMIT_EDITMSG. Several strings have the key shape but fail the checksum, and the test suite in the repo depends on them, so a regex sweep that skips the checker damages files. filter-branch does not touch tag messages, leaves notes attached to the old commits, handles the stash badly and keeps refs/original, and one commit becomes empty once its key is gone, so --prune-empty silently changes the history. Finally the old objects stay readable until reflogs are expired and the object store is pruned."
+how_solved = "Read every object in the store, reachable or not, plus the text files in .git, open gzip blobs and base64 runs, collect strings with the key shape and keep those pnk-token reports as live. Export all refs with git fast-export, rewrite blob payloads (inside gzip and base64 where needed), commit messages and tag messages, and load the stream back with fast-import. Recreate each note on the rewritten commit, expire the reflogs, store the rewritten stash commit again with its original message, fix COMMIT_EDITMSG, check out main and gc with prune=now."
+how_verified = "The checker ships the expected end state as an archive: the starting repository with every live key replaced as asked. It walks the agent's history in parallel with it through the branches and the stash and checks parents, authors, committers, dates and messages. File trees at every commit, stash included, must match byte for byte, comparing gzip files by their decompressed content. Tags must keep type, tagger and message and point at the paired commit; notes must sit on the paired commit with the same text; refs must be exactly the expected set; main must be checked out and clean; every string with the key shape that the expected main keeps must still be there. Every file under the collected directory and every object in the store is scanned as is, base64 decoded and gunzipped for any string with a valid live checksum. Git runs as nobody under setpriv with no-new-privs, hooks and fsmonitor disabled, and a probe shows that user cannot read /tests."
+
+# Submission notes
+idea_source = "Cleaning up after a leaked key in a team repository."
+hours_spent = 4.5
+reviewer_notes = ""
+harness_checks = ["test_sandbox_isolation"]
+
+[verifier]
+timeout_sec = 1800.0
+# Tests run in their own container, built from tests/Dockerfile.
+environment_mode = "separate"
+# The tests need nothing from outside.
+network_mode = "no-network"
+collect = []
+
+[verifier.env]
+
+[agent]
+timeout_sec = 3600.0
+# The agent does not run as root, so it cannot change system files or tools.
+user = "agent"
+# No network while the agent works. The agent harness is installed before
+# this applies. Switch to "allowlist" only when the task really needs a
+# host, and say why in reviewer_notes.
+network_mode = "no-network"
+
+[environment]
+build_timeout_sec = 600.0
+os = "linux"
+mcp_servers = []
+
+[environment.env]
+
+[solution.env]

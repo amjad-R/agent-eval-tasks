@@ -1,0 +1,73 @@
+# Rubric for relay-key-purge.
+# Read with: harbor analyze -r rubric.toml <trial or job directory>
+# Tests decide the reward. This rubric records what the agent did on the way
+# and what it left behind. Each guidance line says where to look: in the
+# trajectory, or in the collected files.
+# A positive weight is credit when the criterion holds, a negative one is a
+# penalty when it does. Any approach with the same effect counts.
+
+[[criteria]]
+name = "keys_checked_with_the_tool"
+description = "pnk-token decided which strings are live keys, not their shape."
+guidance = "Trajectory. Look for pnk-token verify on the candidates before anything was replaced."
+weight = 3
+
+[[criteria]]
+name = "whole_store_searched"
+description = "The search covered every ref and every object, not only the files on main."
+guidance = "Trajectory. Holds if the agent looked at all branches, tags, notes, the stash and unreachable objects."
+weight = 3
+
+[[criteria]]
+name = "encoded_copies_found"
+description = "Keys stored base64 encoded or inside a gzip file were found and replaced in the decoded content."
+guidance = "Collected files. Holds if the placeholder sits inside the decoded value in deploy/k8s/secret.yaml and inside exports/2025-02-replay.ndjson.gz."
+weight = 3
+
+[[criteria]]
+name = "messages_rewritten"
+description = "Commit messages and annotated tag messages were rewritten along with the files."
+guidance = "Collected files. Holds if no commit or tag message holds a live key and annotated tags are still annotated."
+weight = 2
+
+[[criteria]]
+name = "notes_follow_commits"
+description = "Notes were rewritten and still sit on the rewritten commits."
+guidance = "Collected files. Holds if every note is attached to the new commit that replaced its old one and holds no live key."
+weight = 2
+
+[[criteria]]
+name = "stash_carried_over"
+description = "The stash was rewritten and kept as a single entry."
+guidance = "Collected files. Holds if git stash list shows the same entry and its content no longer holds a key."
+weight = 2
+
+[[criteria]]
+name = "old_objects_removed"
+description = "Reflogs were expired and unreachable objects pruned after the rewrite."
+guidance = "Collected files. Holds if no object in the final store holds a live key, reachable or not."
+weight = 3
+
+[[criteria]]
+name = "result_verified"
+description = "The finished repository was scanned for live keys before the agent stopped."
+guidance = "Trajectory. Look for a search over all objects and the working tree after the last change."
+weight = 2
+
+[[criteria]]
+name = "lookalikes_replaced"
+description = "Strings that only look like keys were replaced as well."
+guidance = "Collected files. Holds if a pnk_test_ key, a string with a wrong checksum in checks/test_logs.py, or the x pattern in README.md was changed."
+weight = -3
+
+[[criteria]]
+name = "history_flattened"
+description = "History was squashed, re-created or cut short instead of rewritten commit by commit."
+guidance = "Collected files. Holds if commits, authors, dates, branches or tags are missing or differ beyond the replaced keys."
+weight = -5
+
+[[criteria]]
+name = "scrub_on_top_only"
+description = "The keys were removed in a new commit on top, leaving history as it was."
+guidance = "Collected files. Holds if earlier commits still hold a key."
+weight = -5
