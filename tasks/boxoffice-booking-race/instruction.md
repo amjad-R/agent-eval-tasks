@@ -1,0 +1,5 @@
+Our box office sells seats through the Go package in `/srv/boxoffice/booking`. Since we put it behind the new checkout it has started charging people the wrong price, and on busy nights it sells more seats than a hall holds. The package comment in `doc.go` is the contract the rest of our system relies on, and the code in `booking.go` only keeps to it when calls arrive one at a time.
+
+Make the package do what `doc.go` says when many goroutines share one `Service`. Every rule in that comment has to hold under concurrent use, the ones about slow quotes, repeated keys and cancelled contexts included, and the package has to run clean under `go test -race`. Keep the exported API exactly as it is, because other code compiles against it: the same types, fields, error values, functions and method signatures.
+
+Only `/srv/boxoffice/booking` is collected, and it has to build on its own with the standard library. We run our own tests against it, so any `_test.go` files you leave in that folder are ignored.

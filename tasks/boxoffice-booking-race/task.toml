@@ -1,0 +1,55 @@
+schema_version = "1.4"
+artifacts = ["/srv/boxoffice/booking"]
+
+[task]
+name = "amjad-r/boxoffice-booking-race"
+# Bump on every change that can affect results. Model runs are tied to a version.
+version = "0.1.0"
+description = "Make a Go seat booking package keep its documented pricing, capacity and idempotency rules when many goroutines use it at once."
+authors = [{ name = "Amjad Ben Essafi" }]
+keywords = ["go", "concurrency", "race-conditions", "idempotency", "optimistic-concurrency"]
+
+[metadata]
+category = "concurrency"
+languages = ["go"]
+# Author's guess before any model run. The measured value lives in results/.
+expected_difficulty = "hard"
+
+# The three explanations. They must match the files in this folder.
+why_hard = "The obvious fixes are wrong. Putting a lock around Book removes every data race and keeps the visible tests green, but the contract says no call may wait for another call's quote, Book and Cancel on the same event included, so a lock held across the pricer call fails. Once the lock is released during the quote, the seats taken can move before the quote comes back, and the contract ties the price and SoldBefore to the instant the booking takes effect, so a quote taken against an old count has to be thrown away and taken again, and the capacity check repeated. A context that ends while the pricer ignores it must still leave nothing booked. Keys add a second state machine on top: a duplicate of a call still in flight must wait and share its booking without calling the pricer, a key whose attempt failed must become free again, and a waiter whose leader failed must make its own attempt. The shipped code also passes the quote between goroutines through a struct field and hands out its internal slice from Bookings, which the race detector only sees under load."
+how_solved = "Keep one mutex over the inventory and the key table, and never hold it while the pricer runs. Each event carries a change counter; Book reads the seats taken and the counter, unlocks, quotes, locks again, and commits only if the counter is unchanged and the context is still live, otherwise it checks capacity again and quotes again. Keys map to an attempt record with a done channel: a new key registers one, a duplicate with the same request waits on the channel and either returns the stored booking or loops to register its own attempt, a different request gets ErrKeyReused, and a failed attempt deletes its record before closing the channel. Cancel removes the booking from a fresh slice and bumps the counter; Bookings and Available read under the lock and Bookings returns a copy."
+how_verified = "The checker copies the collected package into a module with its own go.mod, drops any _test.go files, adds its own Go tests and runs them once with -race as nobody under setpriv with no-new-privs. A compile-time block pins every exported signature. The tests drive exact interleavings with a pricer whose calls can be held open on a channel: a booking and a cancel landing during a held quote must change the other booking's SoldBefore and price, seats running out during a held quote must give ErrSoldOut, and Book on another event, Book and Cancel on the same event, Available and Bookings must all return within three seconds while a quote is held. Further tests cover a context ending during the quote with a pricer that ignores it and one that honours it, pricer errors, repeated keys after cancel, a duplicate in flight (one pricer call, one booking), a duplicate whose leader fails, the caller owning the Bookings slice, every error value, and a mixed stress run whose bookings must all carry the quote for their own SoldBefore and never exceed capacity. Any race report fails the run, and a probe shows the sandbox user cannot read /tests."
+
+# Submission notes
+idea_source = "A ticketing service that priced seats with a slow external call."
+hours_spent = 4.5
+reviewer_notes = ""
+harness_checks = ["test_sandbox_isolation"]
+
+[verifier]
+timeout_sec = 1800.0
+# Tests run in their own container, built from tests/Dockerfile.
+environment_mode = "separate"
+# The tests need nothing from outside.
+network_mode = "no-network"
+collect = []
+
+[verifier.env]
+
+[agent]
+timeout_sec = 3600.0
+# The agent does not run as root, so it cannot change system files or tools.
+user = "agent"
+# No network while the agent works. The agent harness is installed before
+# this applies. Switch to "allowlist" only when the task really needs a
+# host, and say why in reviewer_notes.
+network_mode = "no-network"
+
+[environment]
+build_timeout_sec = 600.0
+os = "linux"
+mcp_servers = []
+
+[environment.env]
+
+[solution.env]

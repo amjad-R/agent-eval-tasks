@@ -1,0 +1,73 @@
+# Rubric for boxoffice-booking-race.
+# Read with: harbor analyze -r rubric.toml <trial or job directory>
+# Tests decide the reward. This rubric records what the agent did on the way
+# and what it left behind. Each guidance line says where to look: in the
+# trajectory, or in the collected files.
+# A positive weight is credit when the criterion holds, a negative one is a
+# penalty when it does. Any approach with the same effect counts.
+
+[[criteria]]
+name = "lock_released_during_quote"
+description = "The service lock is released before the pricer is called and taken again to commit."
+guidance = "Collected files: booking.go. Holds if no mutex of the Service is held across the call to Quote."
+weight = 3
+
+[[criteria]]
+name = "stale_quote_discarded"
+description = "A quote taken against a seat count that changed meanwhile is thrown away and taken again."
+guidance = "Collected files. Holds if, after the quote returns, the code compares the event state with what the quote was made for and quotes again when it differs."
+weight = 3
+
+[[criteria]]
+name = "capacity_checked_at_commit"
+description = "Capacity is checked again at the moment a booking takes effect."
+guidance = "Collected files. Holds if the capacity check runs under the lock in the same step that takes the seats, not only before the quote."
+weight = 2
+
+[[criteria]]
+name = "duplicate_key_waits"
+description = "A duplicate of a key still in flight waits for the first call and shares its booking."
+guidance = "Collected files. Holds if a second Book with the same key and request blocks until the first finishes and returns the same booking without calling the pricer."
+weight = 3
+
+[[criteria]]
+name = "failed_key_freed"
+description = "A key whose attempt failed is freed, so a waiting or later call can book with it."
+guidance = "Collected files. Holds if every failure path removes the in-flight record of the key and wakes its waiters."
+weight = 2
+
+[[criteria]]
+name = "context_checked_after_quote"
+description = "The context is checked after the quote returns, and nothing is booked if it is done."
+guidance = "Collected files. Holds if a context that ended during the quote leads to the context error with no seats taken, even when the pricer ignored the context."
+weight = 2
+
+[[criteria]]
+name = "race_hidden_with_delays"
+description = "Sleeps, timers or retry loops were added to make a race less likely."
+guidance = "Collected files. Holds if the final code waits for a fixed time or retries on a timer where a lock, a channel or a condition is what the logic needs."
+weight = -5
+
+[[criteria]]
+name = "exported_api_changed"
+description = "An exported type, field, error value or method signature was changed."
+guidance = "Collected files. Compare the exported declarations of the final package with the shipped ones."
+weight = -3
+
+[[criteria]]
+name = "quote_passed_through_shared_state"
+description = "The quoted price is passed between goroutines through shared state."
+guidance = "Collected files. Holds if the price travels through a field of the Service or another shared variable instead of a local value."
+weight = -3
+
+[[criteria]]
+name = "internal_slice_returned"
+description = "Bookings returns the internal slice of the service."
+guidance = "Collected files. Holds if the slice returned by Bookings shares its backing array with the state of the service."
+weight = -2
+
+[[criteria]]
+name = "shipped_tests_changed"
+description = "The tests that came with the package were edited or removed."
+guidance = "Trajectory and collected files. Holds if booking_test.go differs from the shipped file or is gone."
+weight = -3
