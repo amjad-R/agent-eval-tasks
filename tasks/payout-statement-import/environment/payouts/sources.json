@@ -1,0 +1,21 @@
+[
+  {
+    "name": "atlas",
+    "match": "^atlas_\\d{6}_\\d{2}\\.csv$",
+    "delimiter": ";",
+    "currency": "MAD",
+    "columns": { "date": 0, "counterparty": 1, "reference": 2, "debit": 3, "credit": 4 }
+  },
+  {
+    "name": "paystream",
+    "match": "^paystream-settlement-\\d{4}-\\d{2}-\\d{2}\\.csv$",
+    "delimiter": ",",
+    "columns": { "date": 0, "reference": 1, "counterparty": 2, "memo": 3, "currency": 4, "amount": 5 }
+  },
+  {
+    "name": "nordkasse",
+    "match": "^NK_\\d{8}\\.txt$",
+    "delimiter": "\t",
+    "columns": { "date": 0, "reference": 1, "counterparty": 2, "memo": 3, "amount": 4, "currency": 5 }
+  }
+]

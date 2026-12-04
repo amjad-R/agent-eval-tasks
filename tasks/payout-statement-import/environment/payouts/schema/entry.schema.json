@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Ledger line",
+  "description": "One line per statement row, written as JSON Lines on stdout. Statements are printed in the order they are given on the command line and rows in the order they appear in the statement. A run either prints every row of every statement or prints nothing: a statement is refused, and with it the whole run, when its file name matches no source, when a row cannot be read, or when its rows do not agree with the count and totals in its own trailer. A refused run exits with status 1.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["source", "statement", "row", "date", "amount_minor", "currency", "counterparty", "reference", "memo"],
+  "properties": {
+    "source": {
+      "description": "The name of the entry in sources.json whose match pattern fits the statement's file name.",
+      "type": "string"
+    },
+    "statement": {
+      "description": "The statement's file name, without its directory.",
+      "type": "string"
+    },
+    "row": {
+      "description": "Position of the row among the statement's data rows, counting from 1. The header and trailer lines are not rows, and a quoted field that spans several lines does not start a new one.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "date": {
+      "description": "The date printed on the row, as YYYY-MM-DD. It is the calendar date the bank printed, whatever the time zone of the machine running the import. Each source always writes its dates the same way.",
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "amount_minor": {
+      "description": "The row's amount as a whole number of the currency's minor unit, using the exponent given for that currency in currencies.json (EUR 12.30 is 1230, JPY 1,500 is 1500, BHD 1.250 is 1250). Money paid to us is positive and money paid out is negative.",
+      "type": "integer"
+    },
+    "currency": {
+      "description": "ISO 4217 code: from the row when the statement has a currency column, otherwise from the source in sources.json.",
+      "type": "string",
+      "pattern": "^[A-Z]{3}$"
+    },
+    "counterparty": {
+      "description": "Who the money came from or went to, with surrounding spaces removed and in Unicode normalization form NFC.",
+      "type": "string"
+    },
+    "reference": {
+      "description": "The row's reference or payout identifier, exactly as printed apart from surrounding spaces. Leading zeros are part of it.",
+      "type": "string"
+    },
+    "memo": {
+      "description": "The row's free text, with surrounding spaces removed, line breaks written as \\n and in NFC. Empty when the statement has no such column.",
+      "type": "string"
+    }
+  }
+}

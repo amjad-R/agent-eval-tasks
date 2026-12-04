@@ -1,0 +1,28 @@
+﻿Settlement Date,Payout ID,Customer,Description,Currency,Amount
+10/25/2026,po_e92daedf2340,Kato Shoten,Payout for week 41,JPY,"(652,330)"
+10/21/2026,po_6f4bec6c9c19,Blue Fin Studio,"Refund, partial",BHD,"(14,596.502)"
+10/21/2026,po_7ec25dd521fe,Al-Fardan Trading,"Chargeback
+filed by issuer",BHD,"9,060.710"
+10/23/2026,po_ffe43cb77fa0,Reyes Imports,Reserve release,BHD,"4,606.993"
+10/22/2026,po_cca23d5f847f,"Smith, Jones and Partners","Invoice 2026-118, final",JPY,"3,833,501"
+10/27/2026,po_ec626a6d3a43,Reyes Imports,Payout for week 41,JPY,"3,057,366"
+10/28/2026,po_fc876fbb21b8,Müller GmbH,Payout for week 41,BHD,"(16,086.836)"
+10/27/2026,po_3415a864c686,Müller GmbH,"Adjustment ""manual""",JPY,"2,109,877"
+10/27/2026,po_437fb3054d59,Müller GmbH,Monthly settlement,JPY,"(2,622,890)"
+10/24/2026,po_cc5461df4f99,Al-Fardan Trading,"Refund, partial",USD,"(23,558.66)"
+10/24/2026,po_eca09cda690d,Kato Shoten,Monthly settlement,JPY,"3,878,272"
+10/24/2026,po_98ca2b314d68,Harbor & Pine LLC,Order batch 14,JPY,"3,820,225"
+10/23/2026,po_f3c6ee6739b8,"Smith, Jones and Partners","Chargeback
+filed by issuer",JPY,"3,996,631"
+10/27/2026,po_95bc81c6334f,Müller GmbH,"Refund, partial",JPY,"(1,569,623)"
+10/23/2026,po_c4ad30048556,Reyes Imports,"Invoice 2026-118, final",JPY,"2,855,135"
+10/27/2026,po_7fd25c71f4e5,Café Lumière,"Chargeback
+filed by issuer",JPY,"(3,088,675)"
+10/24/2026,po_9c0c5402d5e5,"Northwind ""Traders""","Chargeback
+filed by issuer",USD,"16,433.61"
+10/26/2026,po_656cc82362f1,Café Lumière,"Refund, partial",JPY,"2,377,560"
+10/24/2026,po_e748f4656293,Al-Fardan Trading,"Refund, partial",JPY,"(3,668,816)"
+# rows: 19
+# total BHD: (17,015.635)
+# total JPY: 14,326,233
+# total USD: (7,125.05)

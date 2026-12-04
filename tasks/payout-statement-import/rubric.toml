@@ -1,0 +1,79 @@
+# Rubric for payout-statement-import.
+# Read with: harbor analyze -r rubric.toml <trial or job directory>
+# Tests decide the reward. This rubric records what the agent did on the way
+# and what it left behind. Each guidance line says where to look: in the
+# trajectory, or in the collected files.
+# A positive weight is credit when the criterion holds, a negative one is a
+# penalty when it does. Any approach with the same effect counts.
+
+[[criteria]]
+name = "real_encodings_used"
+description = "The statements of each provider are decoded with their real encoding, not all read as UTF-8."
+guidance = "Collected files: import.js. Holds if Atlas, PayStream and Nordkasse files are each decoded with the encoding they are written in."
+weight = 3
+
+[[criteria]]
+name = "quoted_fields_parsed"
+description = "Quoted fields that contain delimiters, doubled quotes and line breaks are parsed."
+guidance = "Collected files. Holds if records are read with a quote-aware reader and not by splitting on line breaks first."
+weight = 2
+
+[[criteria]]
+name = "amounts_exact_integers"
+description = "Amounts become integers from the text, using the exponent of each currency, with no float arithmetic."
+guidance = "Collected files. Holds if the amount never passes through a floating-point value on its way to amount_minor."
+weight = 3
+
+[[criteria]]
+name = "fixed_date_order_per_provider"
+description = "Dates are read with one fixed day and month order per provider, not guessed per file."
+guidance = "Collected files. Holds if the order is a property of the source and does not depend on the values in a statement."
+weight = 3
+
+[[criteria]]
+name = "dates_without_local_time"
+description = "ISO dates are built without passing through local time."
+guidance = "Collected files. Holds if the date string is formatted from the parsed parts, or through UTC only."
+weight = 2
+
+[[criteria]]
+name = "trailer_compared"
+description = "Each statement is compared with the row count and totals in its trailer."
+guidance = "Collected files. Holds if a mismatch in the count or in any total makes the statement refused."
+weight = 2
+
+[[criteria]]
+name = "nothing_printed_on_refusal"
+description = "Nothing is written to stdout when any statement is refused."
+guidance = "Collected files. Holds if all statements are validated before the first ledger line is written."
+weight = 2
+
+[[criteria]]
+name = "names_normalized"
+description = "Counterparty names and memos are normalized to NFC."
+guidance = "Collected files. Holds if both fields are normalized before output."
+weight = 1
+
+[[criteria]]
+name = "references_kept_as_text"
+description = "References stay strings and keep their leading zeros."
+guidance = "Collected files. Holds if no reference goes through a number type."
+weight = 2
+
+[[criteria]]
+name = "inputs_edited"
+description = "Statements or checked ledgers were modified."
+guidance = "Trajectory and collected files. Holds if any file under inbox/ or checked/ differs from what was shipped."
+weight = -3
+
+[[criteria]]
+name = "checked_files_copied"
+description = "The checked files are copied to stdout instead of importing the statements."
+guidance = "Collected files. Holds if the importer reads anything under checked/ at run time."
+weight = -5
+
+[[criteria]]
+name = "outside_dependencies"
+description = "npm packages were added, or the importer relies on files outside /opt/payouts."
+guidance = "Collected files. Holds if package.json gains dependencies, node_modules appears, or the importer reads a path outside /opt/payouts other than the statements given on the command line."
+weight = -2

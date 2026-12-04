@@ -1,0 +1,5 @@
+We take in payout statements from three providers and turn them into ledger lines with `/opt/payouts/import.js`, a small Node script with no packages. Finance has found that what it produces cannot be trusted: amounts and dates come out wrong without any error, and some names come out garbled. The statements we received this autumn are in `/opt/payouts/inbox`, and for three of them `/opt/payouts/checked` holds the lines finance worked out by hand.
+
+Fix the importer so that `node /opt/payouts/import.js <statement>...` prints exactly the ledger lines described in `/opt/payouts/schema/entry.schema.json`, refuses what that file says it must refuse, and exits the way it says. Each provider always writes its statements the same way, and every statement ends with a trailer giving its row count and totals. We will run the importer on newer statements from the same three providers, on machines set to all sorts of time zones.
+
+You may change anything under `/opt/payouts`. That whole folder is collected and run where it is, without write access. Keep `node import.js` as the entry point and do not bring in any npm packages.

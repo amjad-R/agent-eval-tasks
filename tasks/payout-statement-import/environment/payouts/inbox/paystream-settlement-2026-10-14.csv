@@ -1,0 +1,22 @@
+﻿Settlement Date,Payout ID,Customer,Description,Currency,Amount
+10/11/2026,po_be9a27bfd036,"Northwind ""Traders""","Refund, partial",EUR,"(29,510.17)"
+10/08/2026,po_3f4c9607a4a8,Café Lumière,"Chargeback
+filed by issuer",EUR,"38,513.23"
+10/10/2026,po_baef2b4a7274,"Smith, Jones and Partners",Payout for week 41,USD,"38,451.79"
+10/12/2026,po_9e4e6fce1f53,Café Lumière,Monthly settlement,JPY,"2,456,890"
+10/08/2026,po_e265df2e4058,Al-Fardan Trading,"Adjustment ""manual""",EUR,"19,286.81"
+10/13/2026,po_e4a784068ed9,Reyes Imports,"Adjustment ""manual""",EUR,"30,705.36"
+10/12/2026,po_b2dce7eb4108,Kato Shoten,Reserve release,EUR,"37,583.44"
+10/08/2026,po_537b566682b8,Café Lumière,"Invoice 2026-118, final",USD,"22,381.37"
+10/14/2026,po_897ec6e3cee8,Müller GmbH,"Invoice 2026-118, final",USD,"7,129.43"
+10/10/2026,po_7368fc674689,Blue Fin Studio,Order batch 14,USD,"32,678.39"
+10/09/2026,po_ca5b97a55d2c,Reyes Imports,"Adjustment ""manual""",JPY,"1,803,886"
+10/12/2026,po_807899a59dec,Al-Fardan Trading,"Adjustment ""manual""",JPY,"3,111,699"
+10/08/2026,po_924d6185ef46,Blue Fin Studio,Payout for week 41,EUR,"9,463.12"
+10/07/2026,po_03500273e9a7,Blue Fin Studio,Payout for week 41,EUR,"16,871.20"
+10/12/2026,po_6b6fa8847823,Café Lumière,"Adjustment ""manual""",USD,"26,182.33"
+10/13/2026,po_9b02da212741,Café Lumière,Reserve release,USD,(370.07)
+# rows: 16
+# total EUR: 122,912.99
+# total JPY: 7,372,475
+# total USD: 126,453.24

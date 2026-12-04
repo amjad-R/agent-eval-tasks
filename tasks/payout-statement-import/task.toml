@@ -1,0 +1,55 @@
+schema_version = "1.4"
+artifacts = ["/opt/payouts"]
+
+[task]
+name = "amjad-r/payout-statement-import"
+# Bump on every change that can affect results. Model runs are tied to a version.
+version = "0.1.0"
+description = "Fix a Node importer that silently corrupts amounts, dates and names when turning three providers' payout statements into ledger lines."
+authors = [{ name = "Amjad Ben Essafi" }]
+keywords = ["javascript", "csv-parsing", "text-encodings", "decimal-arithmetic", "data-validation"]
+
+[metadata]
+category = "data-processing"
+languages = ["javascript"]
+# Author's guess before any model run. The measured value lives in results/.
+expected_difficulty = "hard"
+
+# The three explanations. They must match the files in this folder.
+why_hard = "Almost nothing fails loudly, so each problem has to be found by comparing output with the checked files and the trailers. The three providers use three encodings (Windows-1252, UTF-8 with a BOM, UTF-16LE with a BOM), two decimal marks, thousands separators that are a dot, a comma, a no-break space or a narrow no-break space, negatives as a leading minus, a trailing minus or brackets, and separate debit and credit columns for one of them. PayStream quotes fields that hold commas, doubled quotes and line breaks, so splitting on newlines first shifts every later row and breaks the row numbering. Amounts must be exact integers in each currency's own minor unit, and the statements mix JPY (no decimals) and BHD (three) with two-decimal currencies, so anything that multiplies a float by 100 is wrong in two ways. Atlas writes day first and PayStream month first; the visible files show it, but the unseen ones include a whole statement where every day is 12 or less, so guessing the order per file fails. Dates must not pass through local midnight, because the checker runs at UTC+14. Nordkasse names arrive partly decomposed and must come out in NFC, references keep their leading zeros, and a run that meets a statement which disagrees with its trailer, has an unreadable row or matches no source must print nothing at all."
+how_solved = "Record each source's encoding in sources.json and decode with TextDecoder in fatal mode, then parse records with a quote-aware reader that allows line breaks inside quotes. Read amounts as strings: strip group separators of every kind, find the sign in brackets, a trailing or a leading minus, split on the source's decimal mark and build an exact integer using the exponent from currencies.json. Read dates with a fixed order per source and format them from the parsed parts. Trim and NFC-normalize text, keep references as strings, compare each statement's rows with its trailer count and totals, and only print once every statement has passed."
+how_verified = "The collected /opt/payouts is made read-only and run in place as nobody under setpriv with no-new-privs. It is fed six newer statements, two per provider, whose expected lines come from the data they were generated from rather than from the reference importer: one Atlas and one PayStream statement contain only days of 12 or less, the PayStream ones mix USD, EUR, JPY and BHD and include quoted line breaks, and the Nordkasse ones mix both kinds of no-break space and decomposed names. Every line must equal the expected object, with row and amount_minor as JSON integers. The same statements are run under TZ Pacific/Kiritimati, Pacific/Pago_Pago and America/St_Johns, the three checked statements are run again from the checker's own copies, and a run of five statements must print them in argument order. Four refused statements (a total off by one centime, a row count off by one, an unreadable amount, a name that matches no source) must each give exit status 1 and empty stdout, on their own and between two good statements. A probe shows the sandbox user cannot read /tests."
+
+# Submission notes
+idea_source = "Importing bank and payment provider statements for a small marketplace."
+hours_spent = 4.5
+reviewer_notes = ""
+harness_checks = ["test_sandbox_isolation"]
+
+[verifier]
+timeout_sec = 1800.0
+# Tests run in their own container, built from tests/Dockerfile.
+environment_mode = "separate"
+# The tests need nothing from outside.
+network_mode = "no-network"
+collect = []
+
+[verifier.env]
+
+[agent]
+timeout_sec = 3600.0
+# The agent does not run as root, so it cannot change system files or tools.
+user = "agent"
+# No network while the agent works. The agent harness is installed before
+# this applies. Switch to "allowlist" only when the task really needs a
+# host, and say why in reviewer_notes.
+network_mode = "no-network"
+
+[environment]
+build_timeout_sec = 600.0
+os = "linux"
+mcp_servers = []
+
+[environment.env]
+
+[solution.env]
