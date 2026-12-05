@@ -1,0 +1,59 @@
+schema_version = "1.4"
+artifacts = ["/srv/fieldlog"]
+
+[task]
+name = "amjad-r/fieldlog-clean-build"
+# Bump on every change that can affect results. Model runs are tied to a version.
+version = "0.1.0"
+description = "Get a vendored Rust workspace building offline from a read-only checkout, per binary as well as whole, without changing what its tools print."
+authors = [{ name = "Amjad Ben Essafi" }]
+keywords = ["rust", "cargo", "offline-builds", "feature-resolution", "build-scripts"]
+
+[metadata]
+category = "build-systems"
+languages = ["rust"]
+# Author's guess before any model run. The measured value lives in results/.
+expected_difficulty = "hard"
+
+# The three explanations. They must match the files in this folder.
+why_hard = "Three failures are loud and come one after another: the vendored source is wired to a developer's home directory, report moved to rusqlite 0.31 while ingest stayed on 0.29 so two libsqlite3-sys versions both claim links = sqlite3, and the lock still describes the old graph. Getting past them gives a green workspace build in place, and that is where the real problems hide. ingest never asked for the bundled SQLite and only got it through feature unification with report, so -p ingest links a system library that the build machines do not have. The virtual workspace has no resolver line and falls back to resolver 1, which switches on report's dev-dependency feature serde_json/preserve_order in normal builds, so every report prints its keys in insertion order instead of the sorted order in the samples; nothing errors, the output is just different. report's build script rewrites a file in src/, which only fails on a read-only checkout, and it only asks to rerun when build.rs changes, so an edited query never reaches the binary in an incremental build."
+how_solved = "Make the vendor path relative, add resolver = \"2\" to the workspace, move ingest to rusqlite 0.31 with the bundled feature, change report's build script to write its constants to OUT_DIR and declare rerun-if-changed on the queries directory and each query file, include the generated file from OUT_DIR, drop the stale src/queries.rs, regenerate the lock offline, then build the workspace and each binary into separate target directories and diff the sample outputs."
+how_verified = "The checker copies the collected workspace to another path owned by root, makes the original location unreadable, and builds as nobody under setpriv with no-new-privs, offline and with --locked, using an empty CARGO_HOME and target directories outside the tree. It builds the whole workspace and each binary with -p into separate target directories; all three must succeed and readelf must show no libsqlite3 among the needed libraries of any binary. The workspace binaries are run on the two sample exports and on two exports the agent never saw, and their stdout must match the last good release byte for byte; the binaries from the -p builds are run on the unseen exports and must match too. Finally a writable copy is built, one query is changed to round the mean to one decimal, and an incremental rebuild must print the one-decimal report. A probe shows the build user cannot read /tests."
+
+# Submission notes
+idea_source = "A Cargo workspace that only built on the machine of the person who last touched it."
+hours_spent = 4.5
+reviewer_notes = ""
+harness_checks = ["test_sandbox_isolation"]
+
+[verifier]
+timeout_sec = 1800.0
+# Tests run in their own container, built from tests/Dockerfile.
+environment_mode = "separate"
+# The tests need nothing from outside.
+network_mode = "no-network"
+collect = []
+
+[verifier.env]
+
+[agent]
+timeout_sec = 3600.0
+# The agent does not run as root, so it cannot change system files or tools.
+user = "agent"
+# No network while the agent works. The agent harness is installed before
+# this applies. Switch to "allowlist" only when the task really needs a
+# host, and say why in reviewer_notes.
+network_mode = "no-network"
+
+[environment]
+build_timeout_sec = 900.0
+os = "linux"
+mcp_servers = []
+
+[environment.env]
+
+[solution.env]
+
+[[metadata.waivers]]
+rule = "file-size"
+reason = "The workspace ships its crates vendored, so that it builds with no network."
