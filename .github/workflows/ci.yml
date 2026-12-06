@@ -1,0 +1,55 @@
+name: task checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  list:
+    runs-on: ubuntu-24.04
+    outputs:
+      tasks: ${{ steps.find.outputs.tasks }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: find
+        run: |
+          tasks=$(find tasks -mindepth 2 -maxdepth 2 -name task.toml -printf '%h\n' | sort | jq -R . | jq -sc .)
+          echo "tasks=$tasks" >> "$GITHUB_OUTPUT"
+
+  unit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Tests for the validator
+        run: uv run --no-project --python 3.12 --with pytest==8.4.1 pytest scripts/tests -q
+
+  check:
+    needs: [list, unit]
+    if: needs.list.outputs.tasks != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        task: ${{ fromJson(needs.list.outputs.tasks) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Install harbor
+        run: uv tool install harbor==0.27.0 --python 3.12
+      - name: Run checks
+        run: python3 scripts/check_task.py --work-dir "$RUNNER_TEMP/check" "${{ matrix.task }}"
+      - name: Keep job output on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jobs-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/check
+          retention-days: 7
