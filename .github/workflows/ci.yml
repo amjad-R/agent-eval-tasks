@@ -27,6 +27,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: false
       - name: Tests for the validator
         run: uv run --no-project --python 3.12 --with pytest==8.4.1 pytest scripts/tests -q
 
@@ -42,6 +44,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: false
       - name: Install harbor
         run: uv tool install harbor==0.27.0 --python 3.12
       - name: Run checks
@@ -52,4 +56,5 @@ jobs:
         with:
           name: jobs-${{ strategy.job-index }}
           path: ${{ runner.temp }}/check
+          if-no-files-found: ignore
           retention-days: 7

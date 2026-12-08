@@ -123,14 +123,16 @@ def check_rules(task_dir, report):
 
 
 def check_lint(task_dir, report):
+    # Findings are read from stdout only. On a fresh install Python prints
+    # warnings about harbor's own source to stderr, and those are not findings.
     proc = subprocess.run(
         ["harbor", "lint", "--select", "ALL", str(task_dir)],
-        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
     )
     findings = [l for l in proc.stdout.splitlines() if re.search(r"\[[a-z0-9-]+\]", l)]
     if proc.returncode != 0 or findings:
         report.fail(f"lint: {len(findings)} finding(s)")
-        for line in findings:
+        for line in findings or proc.stderr.splitlines()[-5:]:
             print(f"        {line}")
     else:
         report.ok("lint")
