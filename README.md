@@ -1,5 +1,7 @@
 # agent-eval-tasks
 
+[![task checks](https://github.com/amjad-R/agent-eval-tasks/actions/workflows/ci.yml/badge.svg)](https://github.com/amjad-R/agent-eval-tasks/actions/workflows/ci.yml)
+
 A small set of evaluation tasks for coding agents, together with the process I use to decide whether a task is good enough to run on a model.
 
 Each task puts an agent in a container with a problem to solve from the terminal. When the agent stops, a separate set of tests looks at what it left behind and gives a pass or fail. A task is only useful if that verdict can be trusted, so most of this repository is about the checks a task goes through before any model sees it.
